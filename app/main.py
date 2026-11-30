@@ -1,7 +1,10 @@
 
 import logging
+import os
+import secrets
+from pathlib import Path
 
-from fastapi import Depends, FastAPI, Query, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from pydantic import BaseModel
 from langchain_core.messages import HumanMessage
 from fastapi import UploadFile,File
@@ -11,7 +14,7 @@ from app.voice.tts import text_to_speech
 from app.database.database import Base, engine
 from app.database import models
 from app.agent.tools import complete_handoff, list_open_handoffs, log_conversation
-from fastapi.responses import Response
+from fastapi.responses import FileResponse, Response
 
 class _AccessLogFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
@@ -88,9 +91,25 @@ def split_response_and_sources(response_text: str):
     return spoken_response, sources
 
 
+def require_live_api_key(
+    api_key:str | None=Header(default=None,alias="X-Live-API-Key"),
+
+)->None:
+    expected_key=os.getenv("LIVE_API_KEY")
+    if not expected_key:
+        raise HTTPException(status_code=503,detail="LIVE API IS DIABLED")
+
+    if not api_key or not secrets.compare_digest(
+        api_key.encode(),expected_key.encode()
+    ):
+        raise HTTPException(status_code=401,detail="Invalid live API KEY")
+
+@app.get("/receptionist", include_in_schema=False)
+def receptionist_frontend() -> FileResponse:
+    return FileResponse(Path(__file__).resolve().parents[1] / "frontend" / "index.html")
 
 
-@app.post("/call")
+@app.post("/call",dependencies=[Depends(require_live_api_key)])
 def handle_call(request: CallRequest):
     config = {
         "configurable": {
@@ -104,6 +123,9 @@ def handle_call(request: CallRequest):
                 HumanMessage(content=request.message)
             ],
             "session_id": request.session_id,
+            "assistant_response": None,
+            "spoken_response": None,
+            "sources": [],
         },
         config=config,
     )
@@ -132,7 +154,7 @@ def handle_call(request: CallRequest):
     }
 
 
-@app.post("/voice")
+@app.post("/voice",dependencies=[Depends(require_live_api_key)])
 async def voice_call(
     session_id:str,
     audio:UploadFile=File(...)
@@ -746,10 +768,7 @@ async def media_stream(websocket: WebSocket):
             "📞 Twilio Media Stream disconnected"
         )
 
-import os
-import secrets
 from twilio.rest import Client
-from fastapi import Header, HTTPException
 TWILIO_ACCOUNT_SID = os.getenv("TWILIO_ACCOUNT_SID")
 TWILIO_AUTH_TOKEN = os.getenv("TWILIO_AUTH_TOKEN")
 TWILIO_PHONE_NUMBER = os.getenv("TWILIO_PHONE_NUMBER")
