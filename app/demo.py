@@ -2,10 +2,12 @@
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from pathlib import Path
 from threading import Lock
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 app = FastAPI(title="Rose Salon Receptionist Demo")
@@ -159,3 +161,28 @@ def handle_call(request: CallRequest) -> CallResponse:
             session = sessions[request.session_id] = Session()
         intent, response = respond(session, request.message.strip().lower())
     return CallResponse(intent=intent, response=response, spoken_response=response)
+
+
+@app.get("/showcase", include_in_schema=False)
+def showcase() -> FileResponse:
+    return FileResponse(Path(__file__).resolve().parents[1] / "frontend" / "index.html")
+
+
+@app.get("/showcase/state", include_in_schema=False)
+def showcase_state(
+    session_id: str = Query(min_length=1, max_length=100),
+):
+    with sessions_lock:
+        session = sessions.get(session_id)
+        if session is None:
+            session = Session()
+        return {
+            "appointments": [
+                {"id": appointment_id, "slot": format_slot(slot)}
+                for appointment_id, slot in sorted(
+                    session.appointments.items(), key=lambda entry: entry[1]
+                )
+            ],
+            "awaiting_confirmation": session.pending is not None,
+            "callback_requested": session.callback_requested,
+        }

@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Receptionist</title>
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d1120;
+  --panel: #151b2d;
+  --line: #2b3550;
+  --ink: #f3f5ff;
+  --muted: #b1bdd6;
+  --accent: #cbd0ff;
+  --dark: #21294a;
+  --green: #9de6cd;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  background: radial-gradient(ellipse at 77% -15%,#2a315e,transparent 57%),var(--bg);
+  color: var(--ink);
+  font: 16px/1.55 system-ui,sans-serif;
+}
+.shell {
+  max-width: 1140px;
+  margin: auto;
+  padding: 0 28px;
+}
+header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 24px 0;
+  border-bottom: 1px solid var(--line);
+  gap: 16px;
+}
+header a {
+  color: var(--muted);
+  font-size: .9rem;
+  text-decoration: none;
+}
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-weight: 700;
+}
+.signal {
+  height: 29px;
+  width: 29px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #24294d;
+}
+.signal i {
+  display: block;
+  width: 3px;
+  border-radius: 3px;
+  background: currentColor;
+  height: 9px;
+}
+.signal i:nth-child(2) {
+  height: 17px;
+}
+.signal i:nth-child(3) {
+  height: 13px;
+}
+.hero {
+  padding: 46px 0 31px;
+}
+.eyebrow {
+  color: var(--green);
+  letter-spacing: .13em;
+  text-transform: uppercase;
+  font-size: .75rem;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+h1 {
+  font-size: clamp(2.6rem,7vw,4.65rem);
+  line-height: 1.02;
+  letter-spacing: -.065em;
+  margin: 0;
+  max-width: 850px;
+}
+h1 span {
+  color: var(--accent);
+}
+.intro {
+  color: var(--muted);
+  margin: 14px 0 0;
+  max-width: 660px;
+}
+.layout {
+  display: grid;
+  grid-template-columns: 1.45fr 1fr;
+  gap: 18px;
+  padding-bottom: 40px;
+  align-items: start;
+}
+.card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.card-head {
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+h2 {
+  font-size: 1.04rem;
+  margin: 0;
+}
+.subtle {
+  color: var(--muted);
+  font-size: .88rem;
+  margin: 0;
+}
+.chat {
+  min-height: 230px;
+  max-height: 350px;
+  overflow: auto;
+  padding: 19px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+.bubble {
+  max-width: 88%;
+  padding: 10px 13px;
+  border-radius: 12px;
+  background: #222a43;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+}
+.bubble.user {
+  align-self: flex-end;
+  background: #303c6b;
+}
+.speaker {
+  display: block;
+  font-size: .72rem;
+  font-weight: 700;
+  color: #c7cefa;
+  margin-bottom: 3px;
+  text-transform: uppercase;
+  letter-spacing: .08em;
+}
+.box {
+  border-top: 1px solid var(--line);
+  padding: 16px 19px 18px;
+}
+.actions {
+  display: flex;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+.actions button {
+  font-size: .86rem;
+}
+button,input,select {
+  font: inherit;
+}
+button {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  color: var(--ink);
+  background: var(--dark);
+  border-radius: 9px;
+  padding: 7px 11px;
+}
+button:hover {
+  background: #343f69;
+}
+button:disabled {
+  opacity: .56;
+  cursor: default;
+}
+.primary {
+  background: var(--accent);
+  color: #161d37;
+  border-color: transparent;
+  font-weight: 700;
+}
+.primary:hover {
+  background: #e1e4ff;
+}
+.plain {
+  background: transparent;
+  font-size: .85rem;
+}
+input,select {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line);
+  background: #101625;
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+form,.confirm {
+  margin-top: 12px;
+}
+.fields {
+  display: flex;
+  gap: 9px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+.fields label {
+  flex: 1 1 122px;
+  font-size: .85rem;
+  color: var(--muted);
+}
+.fields input,.fields select {
+  display: block;
+  margin-top: 3px;
+}
+.confirm button+button {
+  margin-left: 5px;
+}
+[hidden] {
+  display: none!important;
+}
+.appointments {
+  list-style: none;
+  padding: 9px 17px;
+  margin: 0;
+}
+.appointments li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--line);
+}
+.appointments li:last-child {
+  border-bottom: 0;
+}
+.appointment-id {
+  color: var(--muted);
+  font-size: .82rem;
+}
+.appointment-time {
+  font-size: .96rem;
+  font-weight: 650;
+}
+.callback {
+  border-top: 1px solid var(--line);
+  padding: 14px 20px;
+  color: var(--muted);
+  font-size: .9rem;
+}
+.callback.queued {
+  color: var(--green);
+}
+.error {
+  color: #ffb6b8;
+  margin: 9px 0 0;
+  font-size: .9rem;
+}
+.fineprint {
+  color: var(--muted);
+  font-size: .86rem;
+  padding: 0 0 24px;
+}
+@media(max-width:735px) {
+  .shell {
+    padding: 0 17px;
+  }
+  .layout {
+    grid-template-columns: 1fr;
+  }
+  .hero {
+    padding-top: 35px;
+  }
+  .chat {
+    min-height: 170px;
+  }
+  .card-head {
+    padding: 13px 15px;
+  }
+  .brand {
+    font-size: .92rem;
+  }
+}
+header nav { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+header nav [aria-current="page"] { color: var(--accent); font-weight: 700; }
+@media (max-width: 535px) {
+  header nav { gap: 5px 9px; justify-content: flex-end; }
+  header nav a { font-size: .78rem; }
+}
+/* Workspace */
+:root {
+  color-scheme: light;
+  --bg: #edf2fa;
+  --panel: #fff;
+  --line: #dce4f1;
+  --ink: #172640;
+  --muted: #516480;
+  --accent: #253a85;
+  --dark: #f0f4fc;
+  --green: #117055;
+}
+body { background: radial-gradient(ellipse at 85% 0%, #dae6ff, transparent 62%), var(--bg); }
+.signal { color: white; }
+.hero { padding-bottom: 36px; }
+h1 { font-size: clamp(2.6rem, 6.4vw, 4.25rem); }
+.card { box-shadow: 0 16px 44px #263f6c0e; }
+.chat { min-height: 285px; max-height: 410px; }
+.bubble { background: #eff3fa; }
+.bubble.user { background: #e0e8ff; }
+.speaker { color: #465a88; }
+button:hover { background: #e2eaf9; }
+.primary { color: #fff; background: #2949ac; }
+.primary:hover { background: #203c92; }
+input, select { background: #f8faff; }
+.error { color: #a0253b; }
+.composer, .access-form { display: flex; gap: 8px; align-items: stretch; }
+.composer input { flex: 1; }
+.composer button, .access-form button { white-space: nowrap; }
+.access-form { margin: 0; }
+.access-form input { flex: 1; }
+.side-content { padding: 17px 20px; }
+.side-content p { margin: 0 0 12px; }
+.side-content p:last-child { margin-bottom: 0; }
+.side-content .actions { margin-top: 10px; }
+.conversation-status { min-height: 1.4rem; margin: 8px 0 0; }
+.conversation-status:empty { display: none; }
+.options { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.options label { color: var(--muted); font-size: .85rem; }
+.options input { width: auto; margin: 0 4px 0 0; }
+@media (max-width: 430px) {
+  .composer button { padding: 7px; }
+  .chat { min-height: 210px; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+<header><div class="brand"><span class="signal" aria-hidden="true"><i></i><i></i><i></i></span>AI Receptionist</div><nav aria-label="Workspace">
+<a id="sample-link" href="/" hidden>Sample</a>
+<a id="live-link" href="/live" hidden>Live</a>
+<a href="https://github.com/vikasya7/voice-ai">GitHub</a>
+</nav>
+</header>
+<main>
+<section class="hero"><p class="eyebrow" id="mode-label">Sample workspace</p><h1>Talk to your <span>AI receptionist.</span></h1><p class="intro" id="intro">Try a conversation at Rose Salon, then see bookings and callbacks update as you go.</p></section>
+<div class="layout">
+<section class="card" aria-labelledby="conversation-title">
+<div class="card-head"><div><h2 id="conversation-title">Conversation</h2><p class="subtle" id="conversation-mode">Rose Salon · Sample business</p></div><button id="reset" class="plain" type="button">New session</button></div>
+<div class="chat" id="chat" role="log" aria-label="Demo conversation" aria-live="polite"></div>
+<div class="box">
+<form id="access" class="access-form" hidden>
+<input type="password" id="key" aria-label="Live API key" placeholder="Enter your live access key" autocomplete="off" required>
+<button type="submit" class="primary">Use key</button>
+</form>
+<form id="composer" class="composer">
+<input id="message" aria-label="Message" maxlength="300" placeholder="Try “show appointments”" autocomplete="off" required>
+<button id="mic" type="button" hidden>Dictate</button>
+<button class="primary" id="send" type="submit">Send</button>
+</form>
+<div class="options" id="speech-options" hidden>
+<label><input type="checkbox" id="read-replies"> Read replies aloud</label>
+<span class="subtle" id="speech-note">Your browser may process dictated audio online.</span>
+</div>
+<p class="subtle conversation-status" id="status" role="status"></p>
+<div class="actions" id="actions" style="margin-top: 12px">
+<button type="button" data-action="book">Book</button><button type="button" data-action="reschedule">Reschedule</button><button type="button" data-action="cancel">Cancel booking</button><button type="button" data-action="callback">Request a callback</button>
+</div>
+<form id="details" hidden><div class="fields">
+<label id="pick-label">Appointment<select id="pick"></select></label>
+<label id="date-label">Date<input type="date" id="date"></label>
+<label id="time-label">Time<input type="time" id="time"></label>
+<button type="submit" class="primary" id="review">Review</button>
+</div></form>
+<div class="confirm" id="confirm" hidden><button type="button" class="primary" data-confirm="yes">Confirm</button><button type="button" data-confirm="no">Decline</button></div>
+<p role="alert" class="error" id="error" hidden></p>
+</div>
+</section>
+<section class="card" id="sample-panel" aria-labelledby="appointments-title">
+<div class="card-head"><div><h2 id="appointments-title">Appointments</h2><p class="subtle">Sample calendar</p></div></div>
+<ul class="appointments" id="appointments" aria-live="polite"></ul>
+<div class="callback" id="callback" aria-live="polite"></div>
+</section>
+<section class="card" id="live-panel" aria-labelledby="live-title" hidden>
+<div class="card-head"><h2 id="live-title">Try asking</h2></div>
+<div class="side-content">
+<p class="subtle">Invite-only mode uses your running receptionist and its configured services. Use test appointments and callback numbers.</p>
+<div class="actions" id="live-prompts">
+<button type="button" data-prompt="What can you help me with?">What can you do?</button>
+<button type="button" data-prompt="I would like to book an appointment.">Book an appointment</button>
+<button type="button" data-prompt="I want to speak to a person.">Talk to a person</button>
+</div>
+</div>
+</section>
+</div>
+<p class="fineprint" id="disclaimer">This demo uses scripted text. Bookings, calendar updates, and staff callbacks are simulated.</p>
+</main>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const chat = $("chat");
+const workspacePath = location.pathname;
+const standalone = ["/", "/live"].includes(workspacePath);
+const live = ["/live", "/receptionist"].includes(workspacePath);
+if (standalone) {
+  $("sample-link").hidden = false;
+  $("live-link").hidden = false;
+  $(live ? "live-link" : "sample-link").setAttribute("aria-current", "page");
+}
+const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let accessKey = "";
+let recognition;
+let listening = false;
+let sessionId;
+let appointmentState = [];
+let currentAction;
+let busy = false;
+let pending = false;
+let ready = false;
+const actionButtons = [...document.querySelectorAll("[data-action]")];
+
+function addMessage(speaker, text) {
+  const bubble = document.createElement("p");
+  bubble.className = speaker === "You" ? "bubble user" : "bubble";
+  const label = document.createElement("span");
+  label.className = "speaker";
+  label.textContent = speaker;
+  bubble.append(label, document.createTextNode(text));
+  chat.append(bubble);
+  chat.scrollTop = chat.scrollHeight;
+}
+
+function updateControls() {
+  for (const button of actionButtons) {
+    const needsAppointment = ["cancel", "reschedule"].includes(button.dataset.action);
+    button.disabled = !ready || busy || pending || (needsAppointment && !appointmentState.length);
+  }
+  $("review").disabled = !ready || busy;
+  $("reset").disabled = busy;
+  $("message").disabled = !ready || busy || listening;
+  $("send").disabled = !ready || busy || listening;
+  $("mic").disabled = !ready || busy;
+  for (const button of $("live-prompts").querySelectorAll("button")) {
+    button.disabled = !ready || busy || listening;
+  }
+  $("status").textContent = listening ? "Listening…" : busy ? "Please wait…" : "";
+  $("confirm").hidden = !pending;
+  for (const button of $("confirm").querySelectorAll("button")) button.disabled = busy;
+}
+
+function renderState(state) {
+  appointmentState = state.appointments;
+  pending = state.awaiting_confirmation;
+  $("appointments").replaceChildren();
+  $("pick").replaceChildren();
+  for (const appointment of appointmentState) {
+    const item = document.createElement("li");
+    const label = document.createElement("span");
+    label.className = "appointment-id";
+    label.textContent = "Booking " + appointment.id;
+    const slot = document.createElement("span");
+    slot.className = "appointment-time";
+    slot.textContent = appointment.slot;
+    item.append(label, slot);
+    $("appointments").append(item);
+    $("pick").add(new Option(appointment.slot, appointment.id));
+  }
+  if (!appointmentState.length) {
+    const empty = document.createElement("li");
+    empty.textContent = "No appointments yet.";
+    $("appointments").append(empty);
+  }
+  $("callback").textContent = state.callback_requested ? "Staff callback queued" : "No callback requested";
+  $("callback").classList.toggle("queued", state.callback_requested);
+  updateControls();
+}
+
+async function request(path, options) {
+  const response = await fetch(path, options);
+  if (!response.ok) {
+    const failure = new Error("Request failed");
+    failure.status = response.status;
+    throw failure;
+  }
+  return response.json();
+}
+
+async function refresh() {
+  const path = standalone ? "/api/demo/state" : "/showcase/state";
+  renderState(await request(path + "?session_id=" + encodeURIComponent(sessionId)));
+}
+
+function showError(message) {
+  $("error").textContent = message;
+  $("error").hidden = !message;
+}
+
+async function resetDemo() {
+  sessionId = crypto.randomUUID();
+  ready = false;
+  pending = false;
+  busy = true;
+  updateControls();
+  chat.replaceChildren();
+  $("details").hidden = true;
+  showError("");
+  if (recognition && listening) recognition.abort();
+  window.speechSynthesis?.cancel();
+  $("message").value = "";
+  addMessage("Receptionist", live
+    ? "Hello. Ask a question, start a booking, or request a callback."
+    : "Hi, thanks for calling Rose Salon. How can I help you today?");
+  try {
+    if (live) {
+      ready = Boolean(accessKey);
+      return;
+    }
+    await refresh();
+    ready = true;
+  } catch {
+    showError(standalone
+      ? "The sample backend is unavailable. Start it on port 8001, then select New session."
+      : "Could not load the demo. Select New session to try again.");
+  } finally {
+    busy = false;
+    updateControls();
+  }
+}
+
+async function send(command, label) {
+  if (!ready || busy || listening) return;
+  busy = true;
+  updateControls();
+  showError("");
+  addMessage("You", label);
+  try {
+    const path = standalone ? (live ? "/api/live/call" : "/api/demo/call") : "/call";
+    const reply = await request(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(live && {"X-Live-API-Key": accessKey}),
+      },
+      body: JSON.stringify({session_id: sessionId, message: command}),
+    });
+    addMessage("Receptionist", reply.response);
+    $("details").hidden = true;
+    if (!live) await refresh();
+    if (live && $("read-replies").checked && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(new SpeechSynthesisUtterance(reply.spoken_response || reply.response));
+    }
+  } catch (error) {
+    if (live && error.status === 401) {
+      accessKey = "";
+      ready = false;
+      $("access").hidden = false;
+      showError("That access key was rejected. Enter the current key to continue.");
+    } else if (standalone && live && error.status === 502) {
+      showError("The live backend did not respond. Check that it is running on port 8000. Check any pending booking before retrying.");
+    } else if (live && error.status === 503) {
+      showError("The live API is disabled. Ask your host to enable it.");
+    } else if (live) {
+      showError("The reply could not be verified. Check the result before repeating a booking or callback.");
+    } else {
+      showError("Could not verify the latest result. Start a new session to retry.");
+      ready = false;
+      pending = false;
+      $("details").hidden = true;
+    }
+  } finally {
+    busy = false;
+    updateControls();
+  }
+}
+
+for (const button of actionButtons) button.addEventListener("click", () => {
+  currentAction = button.dataset.action;
+  if (currentAction === "callback") {
+    send("callback", "I'd like a staff callback.");
+    return;
+  }
+  const needsDate = currentAction !== "cancel";
+  const needsAppointment = currentAction !== "book";
+  $("pick-label").hidden = !needsAppointment;
+  $("date-label").hidden = $("time-label").hidden = !needsDate;
+  $("date").required = $("time").required = needsDate;
+  $("date").value = "2030-06-10";
+  $("time").value = currentAction === "book" ? "14:00" : "15:00";
+  $("details").hidden = false;
+  (needsAppointment ? $("pick") : $("date")).focus();
+});
+
+$("details").addEventListener("submit", event => {
+  event.preventDefault();
+  const id = $("pick").value;
+  const slot = $("date").value + " " + $("time").value;
+  if (currentAction === "book") send("book " + slot + " demo@example.test", "I'd like to book " + slot + ".");
+  if (currentAction === "reschedule") send("reschedule " + id + " " + slot, "Please move booking " + id + " to " + slot + ".");
+  if (currentAction === "cancel") send("cancel " + id, "Please cancel booking " + id + ".");
+});
+
+for (const button of $("confirm").querySelectorAll("button")) button.addEventListener("click", () => {
+  const choice = button.dataset.confirm;
+  send(choice, choice === "yes" ? "Yes, confirm." : "No, keep it as it is.");
+});
+
+function sampleCommand(message) {
+  const words = message.toLowerCase().replace(/[.!?]+$/, "").trim();
+  if (["show appointments", "view appointments", "list appointments"].includes(words)) return "appointments";
+  if (["i want to speak to a person", "request a callback", "call me back"].includes(words)) return "callback";
+  return words;
+}
+
+$("composer").addEventListener("submit", event => {
+  event.preventDefault();
+  const message = $("message").value.trim();
+  if (!message || !ready) return;
+  $("message").value = "";
+  send(live ? message : sampleCommand(message), message);
+});
+
+if (live) {
+  $("mode-label").textContent = "Invite-only live workspace";
+  $("intro").textContent = "Chat with the configured receptionist in your browser.";
+  $("conversation-mode").textContent = "Live assistant";
+  $("sample-panel").hidden = true;
+  $("live-panel").hidden = false;
+  $("actions").hidden = true;
+  $("access").hidden = false;
+  $("message").placeholder = "Ask the receptionist…";
+  $("disclaimer").textContent = "Live requests use your configured booking and callback services.";
+  $("speech-options").hidden = !Recognition && !window.speechSynthesis;
+  $("read-replies").parentElement.hidden = !window.speechSynthesis;
+  $("speech-note").hidden = !Recognition;
+  $("mic").hidden = !Recognition;
+  $("access").addEventListener("submit", event => {
+    event.preventDefault();
+    accessKey = $("key").value.trim();
+    if (!accessKey) return;
+    $("key").value = "";
+    $("access").hidden = true;
+    ready = true;
+    showError("");
+    updateControls();
+    $("message").focus();
+  });
+  for (const button of $("live-prompts").querySelectorAll("button")) {
+    button.addEventListener("click", () => send(button.dataset.prompt, button.dataset.prompt));
+  }
+
+  if (Recognition) {
+    recognition = new Recognition();
+    recognition.lang = "en-IN";
+    recognition.onresult = event => {
+      $("message").value = event.results[0][0].transcript.slice(0, 300);
+    };
+    recognition.onerror = () => showError("Dictation was unavailable. You can type your message instead.");
+    recognition.onend = () => {
+      listening = false;
+      $("mic").textContent = "Dictate";
+      updateControls();
+      if (ready) $("message").focus();
+    };
+    $("mic").addEventListener("click", () => {
+      if (listening) {
+        recognition.stop();
+        return;
+      }
+      showError("");
+      window.speechSynthesis?.cancel();
+      try {
+        recognition.start();
+        listening = true;
+        $("mic").textContent = "Stop";
+        updateControls();
+      } catch {
+        showError("Could not start dictation. You can type your message instead.");
+      }
+    });
+  }
+}
+
+$("reset").addEventListener("click", resetDemo);
+resetDemo();
+</script>
+</body>
+</html>

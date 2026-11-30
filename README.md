@@ -173,18 +173,24 @@ voice-agent/
 └── README.md
 ```
 
-## Try the local demo
+## Run the browser frontend
 
-Rose Salon is an example business for exploring appointment and callback workflows.
+The frontend runs separately from FastAPI. Start it with Node.js 20 or newer:
 
-With Python 3.11 active, run these commands from the repository root.
+```bash
+npm --prefix frontend start
+```
+
+Open [the frontend](http://127.0.0.1:3000). In a second terminal, start the credential-free sample backend with Python 3.11:
 
 ```bash
 python -m pip install fastapi==0.141.1 uvicorn==0.53.0
-python -m uvicorn app.demo:app --port 8000
+python -m uvicorn app.demo:app --port 8001
 ```
 
-Open [the interactive API docs](http://127.0.0.1:8000/docs) and send commands to `POST /call`. Use the same `session_id` for each message.
+Select **Sample** to try booking, rescheduling, cancellation, and staff callbacks. Rose Salon is the example business. The earlier [FastAPI showcase route](http://127.0.0.1:8001/showcase) is also available.
+
+For direct API testing, open the [interactive API docs](http://127.0.0.1:8001/docs) and send commands to `POST /call`. Use the same `session_id` for each message.
 
 ```json
 {"session_id": "demo-1", "message": "appointments"}
@@ -199,6 +205,14 @@ Open [the interactive API docs](http://127.0.0.1:8000/docs) and send commands to
 | `callback` | `yes` to queue a simulated staff callback. |
 
 The demo uses scripted commands and in-memory data. Restarting it resets the sample appointments. It requires no credentials, makes no calls to external services, and sends no email. The live backend setup is below.
+
+## Live browser chat
+
+Start the configured live backend on port 8000, then select **Live** in the [frontend](http://127.0.0.1:3000/live). Enter your local `LIVE_API_KEY`. The tab holds the key in memory and the frontend server forwards it to the live backend. Use trusted testers and a separate test deployment and key if you offer live access to others.
+
+The frontend defaults to port 3000. Set `DEMO_API_ORIGIN` or `LIVE_API_ORIGIN` when starting the frontend if your FastAPI servers use different ports. The earlier [FastAPI live route](http://127.0.0.1:8000/receptionist) is also available.
+
+You can type naturally. Some browsers also offer dictation and spoken replies through the browser’s speech services. Review dictated text before sending. The Rose Salon sample workspace runs separately without a key.
 
 ## Getting Started
 
