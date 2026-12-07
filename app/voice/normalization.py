@@ -63,6 +63,66 @@ def normalize_phone(text: str | None) -> str | None:
     return None
 
 
+_EMAIL_ADDRESS = re.compile(
+    r"[A-Za-z0-9_+%'-]+(?:\.[A-Za-z0-9_+%'-]+)*@"
+    r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}"
+)
+_SPOKEN_EMAIL_SYMBOLS = {
+    "at": "@",
+    "at the rate": "@",
+    "एट": "@",
+    "dot": ".",
+    "डॉट": ".",
+    "underscore": "_",
+    "dash": "-",
+    "hyphen": "-",
+    "plus": "+",
+}
+_EMAIL_SYMBOL_WORDS = re.compile(
+    r"(?<!\w)(at the rate|at|एट|dot|डॉट|underscore|dash|hyphen|plus)(?!\w)",
+    re.IGNORECASE,
+)
+
+
+def normalize_spoken_email(text: str | None) -> str | None:
+    """Recognize a written address or one dictated with spoken punctuation."""
+    if not text:
+        return None
+
+    def validate(address: str) -> str | None:
+        if len(address) <= 254 and len(address.split("@", 1)[0]) <= 64:
+            if _EMAIL_ADDRESS.fullmatch(address):
+                return address
+        return None
+
+    written = {
+        matched for token in re.findall(r"""[^\s<>(),;:"]+@[^\s<>(),;:"]+""", text)
+        if (matched := validate(token.rstrip(".!?")))
+    }
+    if written:
+        return next(iter(written)) if len(written) == 1 else None
+
+    candidate = re.sub(
+        r"^(?:my (?:e-?mail)(?: address)? is|(?:e-?mail)(?: address)?(?: is)?)\s*[:,-]?\s*",
+        "",
+        text.strip(),
+        flags=re.IGNORECASE,
+    ).rstrip(".!?")
+    candidate = _EMAIL_SYMBOL_WORDS.sub(
+        lambda match: _SPOKEN_EMAIL_SYMBOLS[match[0].casefold()], candidate
+    )
+    candidate = re.sub(r"\s*([@._+%-])\s*", r"\1", candidate)
+    # Join individually spelled letters and spoken digits within an address part.
+    parts = re.split(r"([@._+%-])", candidate)
+    for index in range(0, len(parts), 2):
+        words = parts[index].split()
+        if len(words) > 1 and all(
+            len(word) == 1 or word.casefold() in DIGIT_WORDS for word in words
+        ):
+            parts[index] = "".join(DIGIT_WORDS.get(word.casefold(), word) for word in words)
+    return validate("".join(parts))
+
+
 # ---------------------------------------------------------
 # SHARED DATE PATTERNS
 # ---------------------------------------------------------
@@ -644,6 +704,26 @@ def normalize_date(
         ).isoformat()
 
     # -----------------------------------------------------
+    # ISO DATE
+    #
+    # 2026-10-10
+    # -----------------------------------------------------
+
+    match = ISO_RE.search(text)
+
+    if match:
+
+        d = _safe_date(
+            *map(int, match.groups())
+        )
+
+        return (
+            d.isoformat()
+            if d
+            else None
+        )
+
+    # -----------------------------------------------------
     # PHONE NUMBER PROTECTION
     # -----------------------------------------------------
     #
@@ -680,26 +760,6 @@ def normalize_date(
         text,
     ):
         return None
-
-    # -----------------------------------------------------
-    # ISO DATE
-    #
-    # 2026-10-10
-    # -----------------------------------------------------
-
-    match = ISO_RE.search(text)
-
-    if match:
-
-        d = _safe_date(
-            *map(int, match.groups())
-        )
-
-        return (
-            d.isoformat()
-            if d
-            else None
-        )
 
     # -----------------------------------------------------
     # MONTH + DAY
