@@ -162,6 +162,7 @@ from app.voice.normalization import (
     normalize_phone,
     normalize_time,
     normalize_date,
+    normalize_spoken_email,
 )
 import re
 from datetime import datetime
@@ -201,12 +202,19 @@ def extract_appointment_details(state: AgentState):
     if not state.get("customer_email"):
         missing_fields.append("customer_email")
 
+    updates = {}
+    if "customer_email" in missing_fields and isinstance(user_message, str):
+        email = normalize_spoken_email(user_message)
+        if email:
+            updates["customer_email"] = email
+            missing_fields.remove("customer_email")
+
     print("🔎 Missing appointment fields:", missing_fields)
 
     # Nothing left to extract
     if not missing_fields:
         print("✅ All appointment details already collected")
-        return {}
+        return updates
 
     # ---------------------------------------------------------
     # BUILD EXTRACTION PROMPT ONLY FOR MISSING FIELDS
@@ -231,7 +239,9 @@ If a value is not provided, return null.
 
 EMAIL RULES:
 - Extract the customer's email address if provided.
-- Preserve the exact email address.
+- Convert clearly dictated punctuation: "at" or "at the rate" to @, "dot" to .,
+  "underscore" to _, and "dash" to -. Example: "v i k a s at gmail dot com" is "vikas@gmail.com".
+- Preserve the characters and order the caller provided. Do not infer a missing separator or domain.
 - Do not guess or invent an email address.
 - If no email is provided, return null.
 
@@ -295,8 +305,6 @@ Customer message:
 """
     )
 
-    updates = {}
-
     # ---------------------------------------------------------
     # CUSTOMER NAME
     # ---------------------------------------------------------
@@ -329,14 +337,9 @@ Customer message:
 # CUSTOMER EMAIL
 # ---------------------------------------------------------
 
-    if (
-        "customer_email" in missing_fields
-        and result.customer_email
-        and not state.get("customer_email")
-    ):
-        email = result.customer_email.strip()
-
-        if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+    if "customer_email" in missing_fields:
+        email = normalize_spoken_email(result.customer_email)
+        if email:
             updates["customer_email"] = email
 
     # ---------------------------------------------------------
@@ -450,7 +453,7 @@ def booking_node(state: AgentState):
     # Normalize phone number
     normalized_phone = normalize_phone(customer_phone)
 
-    if len(normalized_phone) != 10:
+    if not normalized_phone or len(normalized_phone) != 10:
         return {
             "messages": [
                 AIMessage(
@@ -488,8 +491,8 @@ def booking_node(state: AgentState):
         return {
         "messages": [
             AIMessage(
-                content="Could you please provide your email address "
-                        "so I can send your booking confirmation?"
+                content="Please say or spell your email address, including 'at' and 'dot'. "
+                        "I need it to send your booking confirmation."
             )
         ],
         "booking_in_progress": True,
@@ -526,6 +529,14 @@ def booking_node(state: AgentState):
             "awaiting_confirmation": False,
         }
 
+    spoken_email = re.sub(
+        r"[@._+%-]",
+        lambda match: {
+            "@": " at ", ".": " dot ", "_": " underscore ", "+": " plus ",
+            "%": " percent ", "-": " dash ",
+        }[match[0]],
+        state["customer_email"],
+    )
     return {
         "messages": [
             AIMessage(
@@ -533,7 +544,8 @@ def booking_node(state: AgentState):
                     f"Great, {appointment_time} is available "
                     f"on {appointment_date}. "
                     f"I have you down for {service}. "
-                    f"Shall I book the appointment?"
+                    f"I heard your email as {spoken_email}. "
+                    "Shall I book the appointment?"
                 )
             )
         ],
@@ -561,41 +573,26 @@ confirmation_llm = llm.with_structured_output(
 
 
 
+_BOOKING_APPROVAL = re.compile(
+    r"(?:yes(?: please| go ahead| book it| book the appointment| confirm| that s correct)?|"
+    r"confirm(?: it| the booking| the appointment)?|go ahead(?: and book it)?|"
+    r"(?:please )?book (?:it|the appointment)|haan|han|हाँ|हां)(?: please)?"
+)
+_BOOKING_CHANGE = re.compile(
+    r"\b(?:re\s?schedule|(?:change|move|shift|push) (?:it|(?:the|my) (?:booking|appointment|date|time))|"
+    r"(?:different|another|new) (?:date|time|slot)|instead)\b"
+)
+_EMAIL_CHANGE = re.compile(r"\b(?:e mail|email)\b")
+
+
 def confirmation_node(state: AgentState):
-    user_message = state["messages"][-1].content
+    message = state["messages"][-1].content
+    text = ""
+    if isinstance(message, str):
+        text = " ".join(re.sub(r"[.,!?;:'’…-]", " ", message.casefold()).split())
 
-    result = confirmation_llm.invoke(
-        f"""
-Determine whether the customer is confirming
-the appointment booking.
-
-Return confirmed=true when the customer clearly
-agrees to book.
-
-Examples:
-"yes" -> true
-"book it" -> true
-"confirm" -> true
-"go ahead" -> true
-"yes please" -> true
-
-Return confirmed=false when the customer declines
-or is not clearly confirming.
-
-Examples:
-"no" -> false
-"not now" -> false
-"I don't want it" -> false
-
-Customer message:
-{user_message}
-"""
-    )
-
-    if result.confirmed:
-        return {
-            "booking_confirmed": True,
-        }
+    if _BOOKING_APPROVAL.fullmatch(text):
+        return {"booking_confirmed": True}
 
     if state.get("booking_reconciliation_pending"):
         return {
@@ -607,20 +604,46 @@ Customer message:
             ))],
         }
 
+    if _BOOKING_CHANGE.search(text):
+        return {
+            "booking_confirmed": False,
+            "awaiting_confirmation": False,
+            "booking_in_progress": True,
+            "appointment_date": "",
+            "appointment_time": "",
+            "awaiting_new_time": False,
+            "messages": [AIMessage(content=(
+                "I haven't booked that slot. What date and time would you prefer instead?"
+            ))],
+        }
+
+    if _EMAIL_CHANGE.search(text) or (
+        isinstance(message, str) and normalize_spoken_email(message)
+    ):
+        return {
+            "booking_confirmed": False,
+            "awaiting_confirmation": False,
+            "booking_in_progress": True,
+            "customer_email": None,
+            "messages": [AIMessage(content=(
+                "Please say or spell the correct email address, including 'at' and 'dot'."
+            ))],
+        }
+
+    if text in {"no", "no thanks", "not now", "cancel", "never mind", "i don t want it"}:
+        return {
+            "booking_confirmed": False,
+            "awaiting_confirmation": False,
+            "messages": [AIMessage(content="No problem. I won't book it.")],
+        }
+
     return {
         "booking_confirmed": False,
-        "awaiting_confirmation": False,
-        "messages": [
-            AIMessage(
-                content=(
-                    "No problem. I won't book it. "
-                    "Let me know if you'd like to choose "
-                    "another appointment time."
-                )
-            )
-        ],
+        "awaiting_confirmation": True,
+        "messages": [AIMessage(content=(
+            "Please say yes to book this slot, no to decline, or tell me if you'd like a different time."
+        ))],
     }
-
 
 
 
@@ -748,20 +771,20 @@ def confirm_booking_node(state: AgentState):
                 print("Booking email failed:", type(email_error).__name__)
 
 
+        message = (
+            f"Your appointment is confirmed for "
+            f"{state['appointment_date']} at {state['appointment_time']}. "
+            f"Your appointment ID is {appointment_id}."
+        )
+
+        if not email_sent:
+            message+=" I couldn't verify that the confirmation email was sent."
+
         return {
             "awaiting_confirmation":False,
-            "booking_reconciliation_pending": False,
+            "booking_reconciliation_pending":False,
             "booking_confirmed":True,
-            "messages":[
-                AIMessage(
-                    content=(
-                        f"Your appointment is confirmed for "
-                        f"{state['appointment_date']} at "
-                        f"{state['appointment_time']}. "
-                        f"Your appointment ID is {appointment_id}."
-                    )
-                )
-            ]
+            "messages":[AIMessage(content=message)],
         }
     except Exception as exc:
         logging.getLogger(__name__).warning(

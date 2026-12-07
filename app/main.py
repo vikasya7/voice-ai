@@ -15,6 +15,9 @@ from app.database.database import Base, engine
 from app.database import models
 from app.agent.tools import complete_handoff, list_open_handoffs, log_conversation
 from fastapi.responses import FileResponse, Response
+from app.database.database import Base, SessionLocal, engine
+from app.services.email_service import send_booking_confirmation
+from app.voice.normalization import normalize_spoken_email
 
 class _AccessLogFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
@@ -848,3 +851,64 @@ def complete_staff_handoff(handoff_id: int):
     if not complete_handoff(handoff_id):
         raise HTTPException(status_code=404, detail="Callback request not found.")
     return {"id": handoff_id, "status": "completed"}
+
+
+class ResendConfirmationRequest(BaseModel):
+    customer_email:str | None=None
+
+@app.post(
+    "/staff/appointments/{appointment_id}/resend-confirmation",
+    dependencies=[Depends(require_staff_handoff_key)]
+)
+def resend_appointment_confirmation(
+    appointment_id:int,
+    request:ResendConfirmationRequest
+):
+    with SessionLocal.begin() as db:
+        appointment=db.get(models.Appointment,appointment_id,with_for_update=True)
+        if appointment is None:
+            raise HTTPException(status_code=404,detail="Appointment not found")
+        if appointment.status!="confirmed":
+            raise HTTPException(status_code=409,detail="The appointment must be confirmed")
+
+        address=request.customer_email
+
+        if address is None:
+            address=appointment.customer_email
+
+        email=(address or "").strip()
+
+        if not email or normalize_spoken_email(email)!=email:
+            raise HTTPException(status_code=422,detail="Enter a valid email address")
+
+        if request.customer_email is not None:
+            appointment.customer_email=email
+
+        customer_name=appointment.customer_name
+        service=appointment.service or "Appointment"
+
+        start = f"{appointment.appointment_date} at {appointment.appointment_time}"
+
+    try:
+        result=send_booking_confirmation(
+            customer_name=customer_name,
+            to_email=email,
+            service_name=service,
+            appointment_start=start
+        )
+    except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "Confirmation resend failed for appointment %s (%s)",
+            appointment_id,
+            type(exc).__name__,
+        )
+        result={"success":False}
+
+    if not result.get("success"):
+        raise HTTPException(
+            status_code=502,
+            detail="Email sending could not be verified. The appointment is still confirmed.",
+        )
+
+    return {"appointment_id": appointment_id, "email_accepted": True}
+    
