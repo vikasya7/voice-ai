@@ -2,6 +2,7 @@ from datetime import date
 
 from app.voice.normalization import (
     normalize_phone,
+    normalize_booking_phone,
     normalize_time,
     normalize_date,
 )
@@ -16,6 +17,14 @@ def test_phone():
         )
         == "1234567890"
     )
+
+
+def test_booking_phone_accepts_indian_country_code():
+    assert normalize_booking_phone("9876543210") == "9876543210"
+    assert normalize_booking_phone("+91 98765 43210") == "9876543210"
+    assert normalize_booking_phone("919876543210") == "9876543210"
+    assert normalize_booking_phone("12345") is None
+    assert normalize_booking_phone("449876543210") is None
 
 
 def test_time():

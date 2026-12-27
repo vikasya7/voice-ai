@@ -63,6 +63,14 @@ def normalize_phone(text: str | None) -> str | None:
     return None
 
 
+def normalize_booking_phone(text: str | None) -> str | None:
+    """Store booking phone numbers in the existing 10-digit format."""
+    digits = normalize_phone(text)
+    if digits and len(digits) == 12 and digits.startswith("91"):
+        digits = digits[2:]
+    return digits if digits and len(digits) == 10 else None
+
+
 _EMAIL_ADDRESS = re.compile(
     r"[A-Za-z0-9_+%'-]+(?:\.[A-Za-z0-9_+%'-]+)*@"
     r"(?:[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\.)+[A-Za-z]{2,63}"
