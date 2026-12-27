@@ -30,8 +30,9 @@ load_dotenv()
 # =========================================================
 
 llm = ChatOpenAI(
-    model="gpt-5-mini",
-    temperature=0,
+    model="gpt-6.1-terra",
+    use_responses_api=True,
+    reasoning={"effort": "low"},
 )
 
 
@@ -145,7 +146,7 @@ def receptionist_node(state: AgentState):
     )
 
     return {
-        "messages": [response]
+        "messages": [AIMessage(content=response.text)]
     }
 
 
@@ -160,6 +161,7 @@ details_llm = llm.with_structured_output(
 from datetime import datetime
 from app.voice.normalization import (
     normalize_phone,
+    normalize_booking_phone,
     normalize_time,
     normalize_date,
     normalize_spoken_email,
@@ -187,7 +189,7 @@ def extract_appointment_details(state: AgentState):
     if not state.get("customer_name"):
         missing_fields.append("customer_name")
 
-    if not state.get("customer_phone"):
+    if not normalize_booking_phone(state.get("customer_phone")):
         missing_fields.append("customer_phone")
 
     if not state.get("service"):
@@ -320,18 +322,10 @@ Customer message:
     # CUSTOMER PHONE
     # ---------------------------------------------------------
 
-    if (
-        "customer_phone" in missing_fields
-        and result.customer_phone
-        and not state.get("customer_phone")
-    ):
-        normalized_phone = normalize_phone(
-            result.customer_phone
-        )
-
+    if "customer_phone" in missing_fields:
+        normalized_phone = normalize_booking_phone(result.customer_phone)
         if normalized_phone:
             updates["customer_phone"] = normalized_phone
-
 
     # ---------------------------------------------------------
 # CUSTOMER EMAIL
@@ -427,7 +421,7 @@ Customer message:
 def booking_node(state: AgentState):
 
     customer_name = state.get("customer_name", "")
-    customer_phone = state.get("customer_phone", "")
+    customer_phone = normalize_booking_phone(state.get("customer_phone"))
     service = state.get("service", "")
     appointment_date = state.get("appointment_date", "")
     appointment_time = state.get("appointment_time", "")
@@ -442,32 +436,9 @@ def booking_node(state: AgentState):
 
     if not customer_phone:
         return {
-            "messages": [
-                AIMessage(
-                    content="Thanks. Could you please provide your phone number?"
-                )
-            ],
+            "messages": [AIMessage(content="Please provide your 10-digit phone number.")],
             "booking_in_progress": True,
         }
-
-    # Normalize phone number
-    normalized_phone = normalize_phone(customer_phone)
-
-    if not normalized_phone or len(normalized_phone) != 10:
-        return {
-            "messages": [
-                AIMessage(
-                    content=(
-                        "I didn't get the complete phone number. "
-                        "Could you please provide your 10-digit phone number?"
-                    )
-                )
-            ],
-            "booking_in_progress": True,
-        }
-
-    # Store normalized phone number in graph state
-    customer_phone = normalized_phone
 
     if not service:
         return {
@@ -656,6 +627,7 @@ from zoneinfo import ZoneInfo
 
 from app.services.calendar_service import (
     book_calendar_event,
+    invite_booking_customer,
     delete_calendar_event,
     move_calendar_event,
     restore_calendar_event_time,
@@ -753,7 +725,22 @@ def confirm_booking_node(state: AgentState):
         email_sent=False
         customer_email = state.get("customer_email")
 
+        calendar_invite_sent = False
         if customer_email:
+            try:
+                invite_booking_customer(
+                    calendar_event_id,
+                    customer_email,
+                    state.get("service") or "Appointment",
+                )
+                calendar_invite_sent = True
+            except Exception as invite_error:
+                logging.getLogger(__name__).warning(
+                    "Calendar invitation could not be verified for appointment %s (%s)",
+                    appointment_id,
+                    type(invite_error).__name__,
+                )
+
             try:
                 email_result=send_booking_confirmation(
                     customer_name=state.get("customer_name", "Customer"),
@@ -777,8 +764,12 @@ def confirm_booking_node(state: AgentState):
             f"Your appointment ID is {appointment_id}."
         )
 
+        if calendar_invite_sent:
+            message += " Check your inbox for a calendar invitation."
+        else:
+            message += " I couldn't verify that the calendar invitation was sent."
         if not email_sent:
-            message+=" I couldn't verify that the confirmation email was sent."
+            message += " I couldn't verify that the confirmation email was sent."
 
         return {
             "awaiting_confirmation":False,
@@ -1555,7 +1546,7 @@ Customer question:
 
     return {
         "messages": [
-            AIMessage(content=response.content)
+            AIMessage(content=response.text)
         ]
     }
 

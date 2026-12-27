@@ -1,13 +1,15 @@
 
 from langchain.agents import create_agent
 from langchain_openai import ChatOpenAI
+from langchain_core.messages import AIMessage
 from pydantic import BaseModel, Field
 from typing import List
 from app.agent.assistant_tools import calculate,search_web
 
 llm = ChatOpenAI(
-    model="gpt-5-mini",
-    temperature=0,
+    model="gpt-6.1-terra",
+    use_responses_api=True,
+    reasoning={"effort": "low"},
 )
 
 
@@ -92,7 +94,7 @@ def assistant_node(state):
 
     # The agent's final answer.
     final_message = result["messages"][-1]
-    written_answer = final_message.content
+    written_answer = final_message.text
 
     # Collect URLs from the actual search tool results.
     sources = []
@@ -142,10 +144,9 @@ def assistant_node(state):
         url for url in formatted.sources if url in sources
     ]
 
-    # Keep the original agent message in the graph state.
-    # Store the additional fields for the API route.
+    # Keep the answer text in the conversation history.
     return {
-        "messages": [final_message],
+        "messages": [AIMessage(content=written_answer)],
         "assistant_response": formatted.response,
         "spoken_response": formatted.spoken_response,
         "sources": verified_sources,

@@ -139,6 +139,40 @@ def _verify_booking_event(event: dict | None, event_id: str, start: datetime, en
 
 
 
+def invite_booking_customer(
+    event_id: str,
+    customer_email: str,
+    service_name: str,
+    calendar_id: str = "primary",
+) -> None:
+    """Add the customer to an existing confirmed booking event."""
+    events = get_calendar_service().events()
+    event = events.get(calendarId=calendar_id, eventId=event_id).execute()
+    if event.get("status") == "cancelled" or event.get("attendeesOmitted"):
+        raise RuntimeError("Calendar event cannot be safely updated")
+
+    attendees = event.get("attendees", [])
+    if any(
+        attendee.get("email", "").casefold() == customer_email.casefold()
+        for attendee in attendees
+    ):
+        return
+
+    # Guests can see the event description. Keep intake contact details in the booking record.
+    request = events.patch(
+        calendarId=calendar_id,
+        eventId=event_id,
+        body={
+            "attendees": [*attendees, {"email": customer_email}],
+            "description": f"Confirmed appointment for {service_name}.",
+            "guestsCanInviteOthers": False,
+        },
+        sendUpdates="all",
+    )
+    request.headers["If-Match"] = event["etag"]
+    request.execute()
+
+
 def delete_calendar_event(
     event_id: str,
     calendar_id: str = "primary",
@@ -151,6 +185,7 @@ def delete_calendar_event(
         service.events().delete(
             calendarId=calendar_id,
             eventId=event_id,
+            sendUpdates="all",
         ).execute()
 
         return True
@@ -166,6 +201,7 @@ def _patch_event_time(service, calendar_id, event_id, times, etag):
         calendarId=calendar_id,
         eventId=event_id,
         body=times,
+        sendUpdates="all",
     )
     request.headers["If-Match"] = etag
     return request.execute()
