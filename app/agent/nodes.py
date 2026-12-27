@@ -165,6 +165,7 @@ from app.voice.normalization import (
     normalize_time,
     normalize_date,
     normalize_spoken_email,
+    spell_booking_email,
 )
 import re
 from datetime import datetime
@@ -201,15 +202,14 @@ def extract_appointment_details(state: AgentState):
     if (not state.get("appointment_time") or state.get("awaiting_new_time",False)):
         missing_fields.append("appointment_time")
 
-    if not state.get("customer_email"):
-        missing_fields.append("customer_email")
-
     updates = {}
-    if "customer_email" in missing_fields and isinstance(user_message, str):
+    if not state.get("customer_email") and isinstance(user_message, str):
         email = normalize_spoken_email(user_message)
         if email:
             updates["customer_email"] = email
-            missing_fields.remove("customer_email")
+            updates["awaiting_booking_email"] = False
+        if state.get("awaiting_booking_email"):
+            return updates
 
     print("🔎 Missing appointment fields:", missing_fields)
 
@@ -238,14 +238,6 @@ ONLY extract these missing fields:
 {fields_text}
 
 If a value is not provided, return null.
-
-EMAIL RULES:
-- Extract the customer's email address if provided.
-- Convert clearly dictated punctuation: "at" or "at the rate" to @, "dot" to .,
-  "underscore" to _, and "dash" to -. Example: "v i k a s at gmail dot com" is "vikas@gmail.com".
-- Preserve the characters and order the caller provided. Do not infer a missing separator or domain.
-- Do not guess or invent an email address.
-- If no email is provided, return null.
 
 IMPORTANT:
 Do NOT invent information.
@@ -326,15 +318,6 @@ Customer message:
         normalized_phone = normalize_booking_phone(result.customer_phone)
         if normalized_phone:
             updates["customer_phone"] = normalized_phone
-
-    # ---------------------------------------------------------
-# CUSTOMER EMAIL
-# ---------------------------------------------------------
-
-    if "customer_email" in missing_fields:
-        email = normalize_spoken_email(result.customer_email)
-        if email:
-            updates["customer_email"] = email
 
     # ---------------------------------------------------------
     # SERVICE
@@ -460,13 +443,12 @@ def booking_node(state: AgentState):
 
     if not state.get("customer_email"):
         return {
-        "messages": [
-            AIMessage(
-                content="Please say or spell your email address, including 'at' and 'dot'. "
-                        "I need it to send your booking confirmation."
-            )
-        ],
-        "booking_in_progress": True,
+            "messages": [AIMessage(content=(
+                "Please spell the part of your email before 'at', one letter or number at a time. "
+                "Then say the domain, including 'dot'."
+            ))],
+            "booking_in_progress": True,
+            "awaiting_booking_email": True,
         }
 
     if not appointment_time:
@@ -500,14 +482,7 @@ def booking_node(state: AgentState):
             "awaiting_confirmation": False,
         }
 
-    spoken_email = re.sub(
-        r"[@._+%-]",
-        lambda match: {
-            "@": " at ", ".": " dot ", "_": " underscore ", "+": " plus ",
-            "%": " percent ", "-": " dash ",
-        }[match[0]],
-        state["customer_email"],
-    )
+    spoken_email = spell_booking_email(state["customer_email"])
     return {
         "messages": [
             AIMessage(
@@ -516,7 +491,7 @@ def booking_node(state: AgentState):
                     f"on {appointment_date}. "
                     f"I have you down for {service}. "
                     f"I heard your email as {spoken_email}. "
-                    "Shall I book the appointment?"
+                    "If that is correct, shall I book the appointment?"
                 )
             )
         ],
@@ -575,6 +550,16 @@ def confirmation_node(state: AgentState):
             ))],
         }
 
+    corrected_email = normalize_spoken_email(message) if isinstance(message, str) else None
+    if corrected_email:
+        return {
+            "booking_confirmed": False,
+            "awaiting_confirmation": False,
+            **booking_node({**state, "customer_email": corrected_email, "awaiting_booking_email": False}),
+            "customer_email": corrected_email,
+            "awaiting_booking_email": False,
+        }
+
     if _BOOKING_CHANGE.search(text):
         return {
             "booking_confirmed": False,
@@ -588,16 +573,15 @@ def confirmation_node(state: AgentState):
             ))],
         }
 
-    if _EMAIL_CHANGE.search(text) or (
-        isinstance(message, str) and normalize_spoken_email(message)
-    ):
+    if _EMAIL_CHANGE.search(text):
         return {
             "booking_confirmed": False,
             "awaiting_confirmation": False,
             "booking_in_progress": True,
             "customer_email": None,
+            "awaiting_booking_email": True,
             "messages": [AIMessage(content=(
-                "Please say or spell the correct email address, including 'at' and 'dot'."
+                "Please spell the part before 'at' one letter or number at a time, then say the domain."
             ))],
         }
 
@@ -1711,6 +1695,7 @@ def human_node(state: AgentState):
         "booking_confirmed": False,
         "booking_in_progress": False,
         "booking_reconciliation_pending": False,
+        "awaiting_booking_email": False,
         "awaiting_new_time": False,
         "awaiting_cancellation_confirmation": False,
         "cancellation_confirmed": False,

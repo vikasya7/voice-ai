@@ -78,12 +78,15 @@ def test_date_should_not_be_time():
     assert normalize_time("December 12") is None
 
 def test_spoken_email():
-    from app.voice.normalization import normalize_spoken_email
+    from app.voice.normalization import normalize_spoken_email, spell_booking_email
 
     assert normalize_spoken_email("My email is v i k a s at the rate gmail dot com.") == "vikas@gmail.com"
     assert normalize_spoken_email("v one two एट gmail डॉट com") == "v12@gmail.com"
     assert normalize_spoken_email("Contact me at demo+booking@example.test.") == "demo+booking@example.test"
     assert normalize_spoken_email("demo underscore booking at example dot test") == "demo_booking@example.test"
+    assert normalize_spoken_email("demo y a a one eight at gmail dot com") == "demoyaa18@gmail.com"
+    assert normalize_spoken_email("demo y a a 18@gmail.com") == "demoyaa18@gmail.com"
+    assert spell_booking_email("demoyaa18@gmail.com") == "D, E, M, O, Y, A, A, one, eight, at gmail dot com"
     assert normalize_spoken_email("someone at gmail") is None
     assert normalize_spoken_email("a..b@example.test") is None
     assert normalize_spoken_email("one@example.test or two@example.test") is None

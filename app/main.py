@@ -164,20 +164,13 @@ async def voice_call(
 ):
     audio_bytes=await audio.read()
 
-    #STT will go here
+    config = {"configurable": {"thread_id": session_id}}
+    previous = graph.get_state(config).values
     transcript = speech_to_text(
         audio_bytes,
         filename=audio.filename or "audio.wav",
+        email_capture=previous.get("awaiting_booking_email", False),
     )
-
-
-    # Send transcript through existing receptionist
-    config = {
-        "configurable": {
-            "thread_id": session_id
-        }
-    }
-
 
     result=graph.invoke(
         {
@@ -348,6 +341,7 @@ async def media_stream(websocket: WebSocket):
     agent_speaking = False
     initial_greeting_sent = False
     awaiting_outbound_confirmation = False
+    awaiting_booking_email = False
 
     try:
         while True:
@@ -503,7 +497,8 @@ async def media_stream(websocket: WebSocket):
 
                         transcript = speech_to_text(
                             wav_audio,
-                            filename="twilio_turn.wav"
+                            filename="twilio_turn.wav",
+                            email_capture=awaiting_booking_email,
                         )
 
 
@@ -630,6 +625,7 @@ async def media_stream(websocket: WebSocket):
                             #actual assistant response exists inside messages, but the separate assistant_response field is still None. so we used or as it picks first truthy value
                             response_text = result.get("assistant_response") or result["messages"][-1].content
                             spoken_text=result.get("spoken_response") or response_text
+                            awaiting_booking_email = result.get("awaiting_booking_email", False)
                         except Exception as e:
                             print(f"❌ Agent error: {type(e).__name__}")
                             continue

@@ -20,6 +20,7 @@ class AgentState(TypedDict):
     customer_name: str
     customer_phone:str
     customer_email: str | None
+    awaiting_booking_email: NotRequired[bool]
     service:str
     appointment_date: str
     appointment_time: str
