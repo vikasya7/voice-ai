@@ -12,7 +12,9 @@ client = SarvamAI(
 
 def speech_to_text(
     audio_bytes: bytes,
-    filename: str = "audio.wav"
+    filename: str = "audio.wav",
+    *,
+    email_capture: bool = False,
 ) -> str:
     audio_file = BytesIO(audio_bytes)
     audio_file.name = filename
@@ -20,8 +22,8 @@ def speech_to_text(
     transcription=client.speech_to_text.transcribe(
         file=audio_file,
         model="saaras:v4",
-        language_code="hi-IN",
-        mode="codemix"
+        language_code="en-IN" if email_capture else "hi-IN",
+        mode="verbatim" if email_capture else "codemix",
     )
 
 

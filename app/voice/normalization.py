@@ -107,11 +107,11 @@ def normalize_spoken_email(text: str | None) -> str | None:
         matched for token in re.findall(r"""[^\s<>(),;:"]+@[^\s<>(),;:"]+""", text)
         if (matched := validate(token.rstrip(".!?")))
     }
-    if written:
-        return next(iter(written)) if len(written) == 1 else None
+    if len(written) > 1:
+        return None
 
     candidate = re.sub(
-        r"^(?:my (?:e-?mail)(?: address)? is|(?:e-?mail)(?: address)?(?: is)?)\s*[:,-]?\s*",
+        r"^(?:my (?:correct )?(?:e-?mail)(?: address)? is|(?:e-?mail)(?: address)?(?: is)?)\s*[:,-]?\s*",
         "",
         text.strip(),
         flags=re.IGNORECASE,
@@ -120,15 +120,33 @@ def normalize_spoken_email(text: str | None) -> str | None:
         lambda match: _SPOKEN_EMAIL_SYMBOLS[match[0].casefold()], candidate
     )
     candidate = re.sub(r"\s*([@._+%-])\s*", r"\1", candidate)
-    # Join individually spelled letters and spoken digits within an address part.
+    # Join spelled letters and digits, including a spoken username followed by
+    # a spelled suffix, such as "demo y a a one eight".
     parts = re.split(r"([@._+%-])", candidate)
     for index in range(0, len(parts), 2):
         words = parts[index].split()
         if len(words) > 1 and all(
-            len(word) == 1 or word.casefold() in DIGIT_WORDS for word in words
+            len(word) == 1 or word.isdecimal() or word.casefold() in DIGIT_WORDS
+            for word in words[1:]
         ):
             parts[index] = "".join(DIGIT_WORDS.get(word.casefold(), word) for word in words)
-    return validate("".join(parts))
+    normalized = validate("".join(parts))
+    return normalized or next(iter(written), None)
+
+
+def spell_booking_email(address: str) -> str:
+    """Read the username character by character and the domain by label."""
+    symbols = {
+        ".": "dot", "_": "underscore", "+": "plus", "%": "percent",
+        "-": "dash", "'": "apostrophe",
+    }
+    digits = {digit: word for word, digit in DIGIT_WORDS.items() if word != "oh"}
+    username, domain = address.split("@", 1)
+    username_readback = ", ".join(
+        symbols.get(character, digits.get(character, character.upper()))
+        for character in username
+    )
+    return f"{username_readback}, at {domain.replace('.', ' dot ')}"
 
 
 # ---------------------------------------------------------
